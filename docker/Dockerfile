@@ -31,7 +31,7 @@ COPY services/report/package.json services/report/package.json
 COPY services/payment/package.json services/payment/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY tests/integration/package.json tests/integration/package.json
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
 FROM deps AS source
 COPY tsconfig.base.json ./
