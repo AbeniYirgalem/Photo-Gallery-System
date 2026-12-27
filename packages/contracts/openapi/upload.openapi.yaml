@@ -39,7 +39,8 @@ paths:
       tags: [upload]
       summary: Upload one or more photos into an album
       description: |
-        Multipart request. Up to 10 files, 15 MiB each; JPEG, PNG, WebP, GIF and
+        Multipart request. Up to 10 files per request (`UPLOAD_LIMITS.maxFilesPerRequest`),
+        15 MiB each (`UPLOAD_LIMITS.maxFileBytes`); JPEG, PNG, WebP, GIF and
         AVIF only. Each stored photo is returned immediately as PENDING; the
         worker fills in dimensions and variant URLs later. The Free tier
         allows up to 500 photos per album: a batch that would cross 500 is
@@ -188,6 +189,31 @@ paths:
                   deleted: { type: integer, minimum: 0 }
         '401':
           $ref: '#/components/responses/Error'
+  /internal/photos:
+    get:
+      tags: [internal]
+      summary: Read photos by id (service-to-service)
+      description: Batch lookup used to resolve an album cover that is older than the four newest photos.
+      security:
+        - internalKey: []
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: Comma-separated photo ids
+          schema: { type: string }
+      responses:
+        '200':
+          description: Matching photos (unknown ids are omitted)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PhotoDto' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
   /internal/photos/summary:
     get:
       tags: [internal]
@@ -313,6 +339,7 @@ components:
         latest:
           type: array
           maxItems: 4
+          description: Up to four most recent photos, used for previews. An album cover may be any photo and is looked up separately.
           items:
             type: object
             required: [id, thumbnailUrl]

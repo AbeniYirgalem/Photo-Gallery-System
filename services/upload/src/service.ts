@@ -28,6 +28,7 @@ import {
   ALLOWED_IMAGE_TYPES,
   MAX_FILES_PER_REQUEST,
   MAX_FILE_BYTES,
+  photosQuerySchema,
   processedPhotoSchema,
   summaryQuerySchema,
 } from './schemas.js';
@@ -228,6 +229,19 @@ export const definition: ServiceDefinition = {
         }
         const body: PhotoSummaryDto[] = ids.map((id) => summarise(id, grouped.get(id) ?? []));
         res.json(body);
+      }),
+    );
+
+    /** Batch lookup by ids, used by the album component to resolve old covers. */
+    app.get(
+      '/internal/photos',
+      requireService(),
+      asyncHandler(async (req, res) => {
+        const { ids } = photosQuerySchema.parse(req.query);
+        const photoIds = [...new Set(ids.split(',').map((id) => id.trim()).filter(Boolean))];
+        if (photoIds.length === 0) return res.json([] as PhotoDto[]);
+        const photos = await prisma.photo.findMany({ where: { id: { in: photoIds } } });
+        res.json(photos.map(toPhotoDto));
       }),
     );
 

@@ -85,6 +85,21 @@ describe('toAlbumDto', () => {
     expect(dto.shareLinks).toBeUndefined();
   });
 
+  it('uses a cover photo that is older than the four newest previews', () => {
+    const olderCover = { id: 'p0', thumbnailUrl: 'thumb-0' };
+    const dto = toAlbumDto(album({ coverPhotoId: 'p0' }), summary, { coverPhoto: olderCover });
+    expect(dto.coverPhotoId).toBe('p0');
+    expect(dto.coverThumbnailUrl).toBe('thumb-0');
+  });
+
+  it('ignores a supplied cover that is not the stored cover id', () => {
+    const dto = toAlbumDto(album({ coverPhotoId: 'p2' }), summary, {
+      coverPhoto: { id: 'p0', thumbnailUrl: 'thumb-0' },
+    });
+    expect(dto.coverPhotoId).toBe('p2');
+    expect(dto.coverThumbnailUrl).toBe('thumb-2');
+  });
+
   it('falls back to the newest photo when no cover is set', () => {
     const dto = toAlbumDto(album(), summary);
     expect(dto.coverPhotoId).toBe('p3');

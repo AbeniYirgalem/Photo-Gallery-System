@@ -91,9 +91,10 @@ docker compose --profile seed run --rm seed
 ### Local Endpoints
 
 - **Web App**: http://localhost:3000
-- **MinIO Console**: http://localhost:9001 (`minioadmin` / `minioadmin`)
+- **MinIO S3 API**: http://localhost:9100
+- **MinIO Console**: http://localhost:9101 (`minioadmin` / `minioadmin`)
 - **MailHog Web UI**: http://localhost:8025
-- **PostgreSQL**: `localhost:5432` (`gallery` / `gallery`)
+- **PostgreSQL**: `localhost:15432` (`gallery` / `gallery`)
 - **Redis**: `localhost:6379`
 
 Each backend service also exposes a health endpoint at `http://localhost:<port>/health`.

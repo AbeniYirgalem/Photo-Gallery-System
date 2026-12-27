@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UPLOAD_LIMITS } from '@gallery/contracts';
 
 export const ALLOWED_IMAGE_TYPES = [
   'image/jpeg',
@@ -8,11 +9,15 @@ export const ALLOWED_IMAGE_TYPES = [
   'image/avif',
 ] as const;
 
-export const MAX_FILE_BYTES = 15 * 1024 * 1024;
-export const MAX_FILES_PER_REQUEST = 10;
+export const MAX_FILE_BYTES = UPLOAD_LIMITS.maxFileBytes;
+export const MAX_FILES_PER_REQUEST = UPLOAD_LIMITS.maxFilesPerRequest;
 
 export const summaryQuerySchema = z.object({
   albumIds: z.string().min(1),
+});
+
+export const photosQuerySchema = z.object({
+  ids: z.string().min(1),
 });
 
 /** Worker -> upload component: the result of processing one photo. */

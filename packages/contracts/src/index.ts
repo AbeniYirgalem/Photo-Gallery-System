@@ -12,6 +12,16 @@
  */
 
 // ---------------------------------------------------------------------------
+// Upload limits (shared by the upload component and the web client)
+// ---------------------------------------------------------------------------
+
+/** Maximum number of files accepted in one upload request, and their size cap. */
+export const UPLOAD_LIMITS = {
+  maxFilesPerRequest: 10,
+  maxFileBytes: 15 * 1024 * 1024,
+} as const;
+
+// ---------------------------------------------------------------------------
 // Domain enums
 // ---------------------------------------------------------------------------
 
@@ -253,7 +263,7 @@ export interface PhotoSummaryDto {
   readyCount: number;
   pendingCount: number;
   failedCount: number;
-  /** Up to four most recent photos, used for cover selection and previews. */
+  /** Up to four most recent photos, used for previews. Covers are resolved separately. */
   latest: Array<{ id: string; thumbnailUrl: string | null }>;
 }
 

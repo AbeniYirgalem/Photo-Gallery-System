@@ -44,7 +44,13 @@ import {
   setCoverSchema,
   updateAlbumSchema,
 } from './schemas.js';
-import { shareState, toAlbumDto, toCommentDto, toShareLinkDto } from './mapping.js';
+import {
+  shareState,
+  toAlbumDto,
+  toCommentDto,
+  toShareLinkDto,
+  type CoverPhotoRef,
+} from './mapping.js';
 
 const log = createLogger('album');
 
@@ -130,6 +136,56 @@ export const definition: ServiceDefinition = {
       });
     }
 
+    /** Summary built from the full photo list, whose order is newest first. */
+    function summarisePhotos(albumId: string, photos: PhotoDto[]): PhotoSummaryDto {
+      return {
+        albumId,
+        photoCount: photos.length,
+        totalBytes: photos.reduce((sum, photo) => sum + photo.sizeBytes, 0),
+        storageBytes: photos.reduce((sum, photo) => sum + photo.sizeBytes, 0),
+        readyCount: photos.filter((photo) => photo.status === 'READY').length,
+        pendingCount: photos.filter((photo) => photo.status === 'PENDING').length,
+        failedCount: photos.filter((photo) => photo.status === 'FAILED').length,
+        latest: photos.slice(0, 4).map((photo) => ({ id: photo.id, thumbnailUrl: photo.thumbnailUrl })),
+      };
+    }
+
+    /**
+     * Cover selection is not limited to the four newest photos in the summary.
+     * Look up any stored covers that fall outside `summary.latest` in one batch.
+     */
+    async function coverPhotos(
+      albums: Album[],
+      summaries: Map<string, PhotoSummaryDto>,
+    ): Promise<Map<string, CoverPhotoRef>> {
+      const missing = albums.filter((album) => {
+        if (!album.coverPhotoId) return false;
+        return !summaries.get(album.id)?.latest.some((photo) => photo.id === album.coverPhotoId);
+      });
+      if (missing.length === 0) return new Map();
+      try {
+        const ids = [...new Set(missing.map((album) => album.coverPhotoId!))];
+        const photos = await callService<PhotoDto[]>('upload', '/internal/photos', {
+          internal: true,
+          query: { ids: ids.join(',') },
+        });
+        const byId = new Map(photos.map((photo) => [photo.id, photo]));
+        const covers = new Map<string, CoverPhotoRef>();
+        for (const album of missing) {
+          const photo = album.coverPhotoId ? byId.get(album.coverPhotoId) : undefined;
+          if (photo && photo.albumId === album.id) {
+            covers.set(album.id, { id: photo.id, thumbnailUrl: photo.thumbnailUrl });
+          }
+        }
+        return covers;
+      } catch (error) {
+        log.warn('cover_photo_unavailable', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return new Map();
+      }
+    }
+
     async function ownerNames(ownerIds: string[]): Promise<Map<string, string>> {
       const unique = [...new Set(ownerIds)];
       if (unique.length === 0) return new Map();
@@ -196,18 +252,11 @@ export const definition: ServiceDefinition = {
         prisma.comment.findMany({ where: { albumId: album.id }, orderBy: { createdAt: 'desc' }, take: 100 }),
         ownerNames([album.ownerId]),
       ]);
-      const summary: PhotoSummaryDto = {
-        albumId: album.id,
-        photoCount: photos.length,
-        totalBytes: photos.reduce((sum, photo) => sum + photo.sizeBytes, 0),
-        storageBytes: photos.reduce((sum, photo) => sum + photo.sizeBytes, 0),
-        readyCount: photos.filter((photo) => photo.status === 'READY').length,
-        pendingCount: photos.filter((photo) => photo.status === 'PENDING').length,
-        failedCount: photos.filter((photo) => photo.status === 'FAILED').length,
-        latest: photos.slice(0, 4).map((photo) => ({ id: photo.id, thumbnailUrl: photo.thumbnailUrl })),
-      };
       return {
-        album: toAlbumDto(album, summary, { ownerName: names.get(album.ownerId) }),
+        album: toAlbumDto(album, summarisePhotos(album.id, photos), {
+          ownerName: names.get(album.ownerId),
+          coverPhoto: photos.find((photo) => photo.id === album.coverPhotoId),
+        }),
         photos,
         comments: comments.map(toCommentDto),
       };
@@ -259,8 +308,12 @@ export const definition: ServiceDefinition = {
           ownerNames(albums.map((album) => album.ownerId)),
         ]);
 
+        const covers = await coverPhotos(albums, summaries);
         const body: AlbumDto[] = albums.map((album) =>
-          toAlbumDto(album, summaries.get(album.id), { ownerName: names.get(album.ownerId) }),
+          toAlbumDto(album, summaries.get(album.id), {
+            ownerName: names.get(album.ownerId),
+            coverPhoto: covers.get(album.id),
+          }),
         );
         res.json(body);
       }),
@@ -322,6 +375,10 @@ export const definition: ServiceDefinition = {
           ownerNames(ordered.map((entry) => entry.album.ownerId)),
         ]);
 
+        const covers = await coverPhotos(
+          ordered.map((entry) => entry.album),
+          summaries,
+        );
         const body: FollowedAlbumDto[] = ordered.map(({ follow, album }) => {
           const viewVia: FollowedAlbumDto['viewVia'] =
             album.visibility === 'PUBLIC' ? 'PUBLIC' : follow.shareToken ? 'INVITE' : 'NONE';
@@ -332,7 +389,10 @@ export const definition: ServiceDefinition = {
                 ? shareUrl(follow.shareToken)
                 : null;
           return {
-            ...toAlbumDto(album, summaries.get(album.id), { ownerName: names.get(album.ownerId) }),
+            ...toAlbumDto(album, summaries.get(album.id), {
+              ownerName: names.get(album.ownerId),
+              coverPhoto: covers.get(album.id),
+            }),
             followingSince: follow.createdAt.toISOString(),
             viewUrl,
             viewVia,
@@ -426,21 +486,11 @@ export const definition: ServiceDefinition = {
           ownerNames([album.ownerId]),
         ]);
 
-        const summary: PhotoSummaryDto = {
-          albumId: album.id,
-          photoCount: photos.length,
-          totalBytes: photos.reduce((sum, photo) => sum + photo.sizeBytes, 0),
-          storageBytes: photos.reduce((sum, photo) => sum + photo.sizeBytes, 0),
-          readyCount: photos.filter((photo) => photo.status === 'READY').length,
-          pendingCount: photos.filter((photo) => photo.status === 'PENDING').length,
-          failedCount: photos.filter((photo) => photo.status === 'FAILED').length,
-          latest: photos.slice(0, 4).map((photo) => ({ id: photo.id, thumbnailUrl: photo.thumbnailUrl })),
-        };
-
         const detail: AlbumDetailDto = {
-          ...toAlbumDto(album, summary, {
+          ...toAlbumDto(album, summarisePhotos(album.id, photos), {
             ownerName: names.get(album.ownerId),
             shareLinks: links,
+            coverPhoto: photos.find((photo) => photo.id === album.coverPhotoId),
           }),
           photos,
           comments: comments.map(toCommentDto),
@@ -477,8 +527,12 @@ export const definition: ServiceDefinition = {
             ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
           },
         });
-        const summaries = await photoSummaries([updated.id], false);
-        res.json(toAlbumDto(updated, summaries.get(updated.id)));
+        const photos = await photosOf(updated.id);
+        res.json(
+          toAlbumDto(updated, summarisePhotos(updated.id, photos), {
+            coverPhoto: photos.find((photo) => photo.id === updated.coverPhotoId),
+          }),
+        );
       }),
     );
 
@@ -488,18 +542,19 @@ export const definition: ServiceDefinition = {
       asyncHandler(async (req, res) => {
         const album = await loadAlbumFor(req.params.id, req.user!, 'write');
         const body = setCoverSchema.parse(req.body);
-        if (body.photoId) {
-          const photos = await photosOf(album.id);
-          if (!photos.some((photo) => photo.id === body.photoId)) {
-            throw badRequest('That photo is not part of this album');
-          }
+        const photos = await photosOf(album.id);
+        if (body.photoId && !photos.some((photo) => photo.id === body.photoId)) {
+          throw badRequest('That photo is not part of this album');
         }
         const updated = await prisma.album.update({
           where: { id: album.id },
           data: { coverPhotoId: body.photoId },
         });
-        const summaries = await photoSummaries([updated.id], false);
-        res.json(toAlbumDto(updated, summaries.get(updated.id)));
+        res.json(
+          toAlbumDto(updated, summarisePhotos(updated.id, photos), {
+            coverPhoto: body.photoId ? photos.find((photo) => photo.id === body.photoId) : undefined,
+          }),
+        );
       }),
     );
 
@@ -617,9 +672,13 @@ export const definition: ServiceDefinition = {
           photoSummaries(albums.map((album) => album.id), false),
           ownerNames(albums.map((album) => album.ownerId)),
         ]);
+        const covers = await coverPhotos(albums, summaries);
         res.json(
           albums.map((album) =>
-            toAlbumDto(album, summaries.get(album.id), { ownerName: names.get(album.ownerId) }),
+            toAlbumDto(album, summaries.get(album.id), {
+              ownerName: names.get(album.ownerId),
+              coverPhoto: covers.get(album.id),
+            }),
           ),
         );
       }),

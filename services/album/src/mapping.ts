@@ -46,15 +46,32 @@ const EMPTY_SUMMARY = (albumId: string): PhotoSummaryDto => ({
   latest: [],
 });
 
+export interface CoverPhotoRef {
+  id: string;
+  thumbnailUrl: string | null;
+}
+
 export function toAlbumDto(
   album: Album,
   summary: PhotoSummaryDto | undefined,
-  options: { ownerName?: string; shareLinks?: ShareLink[] } = {},
+  options: {
+    ownerName?: string;
+    shareLinks?: ShareLink[];
+    /** The selected cover when it is not among the four newest photos. */
+    coverPhoto?: CoverPhotoRef | null;
+  } = {},
 ): AlbumDto {
   const photos = summary ?? EMPTY_SUMMARY(album.id);
   // The owner-selected cover wins; otherwise fall back to the newest photo.
-  const cover =
-    photos.latest.find((photo) => photo.id === album.coverPhotoId) ?? photos.latest[0] ?? null;
+  // `summary.latest` only holds the four newest photos, so callers pass the
+  // cover explicitly when it is older than that window.
+  const selectedCover =
+    album.coverPhotoId && options.coverPhoto?.id === album.coverPhotoId
+      ? options.coverPhoto
+      : album.coverPhotoId
+        ? photos.latest.find((photo) => photo.id === album.coverPhotoId)
+        : undefined;
+  const cover = selectedCover ?? photos.latest[0] ?? null;
 
   return {
     id: album.id,

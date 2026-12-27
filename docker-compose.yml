@@ -67,7 +67,9 @@ services:
       POSTGRES_PASSWORD: gallery
       POSTGRES_DB: gallery
     ports:
-      - "5432:5432"
+      # Host port 15432 avoids Windows Hyper-V/WinNAT reserved ranges that
+      # often cover 5432. Containers still reach Postgres on postgres:5432.
+      - "15432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -97,8 +99,11 @@ services:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      # Container ports stay 9000/9001 (used by services via http://minio:9000).
+      # Host ports 9100/9101 avoid Windows Hyper-V/WinNAT reserved ranges that
+      # often include 9000-9001 and cause "socket ... access permissions" errors.
+      - "9100:9000"
+      - "9101:9001"
     volumes:
       - miniodata:/bitnami/minio/data
     healthcheck:

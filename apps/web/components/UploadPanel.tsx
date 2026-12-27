@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import type { PhotoDto } from '@gallery/contracts';
+import { UPLOAD_LIMITS, type PhotoDto } from '@gallery/contracts';
 import { ApiError, api } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 
@@ -12,7 +12,8 @@ interface QueuedFile {
   previewUrl: string;
 }
 
-const MAX_QUEUE = 20;
+const MAX_QUEUE = UPLOAD_LIMITS.maxFilesPerRequest;
+const MAX_FILE_BYTES = UPLOAD_LIMITS.maxFileBytes;
 
 /**
  * Upload interface of the upload component.
@@ -58,7 +59,11 @@ export function UploadPanel({ albumId, onUploaded }: { albumId: string; onUpload
     setQueueItems([...current, ...added]);
     setMessage(null);
     if (images.length > room) {
-      setError(`You can upload up to ${MAX_QUEUE} photos at a time.`);
+      setError(
+        room === 0
+          ? `You already selected the limit of ${MAX_QUEUE} photos per upload. Upload or remove some, then add more.`
+          : `You can upload up to ${MAX_QUEUE} photos at a time. ${images.length - room} file${images.length - room === 1 ? ' was' : 's were'} not added.`,
+      );
     } else {
       setError(null);
     }
@@ -122,7 +127,9 @@ export function UploadPanel({ albumId, onUploaded }: { albumId: string; onUpload
     <div className="panel stack-sm">
       <div className="panel-head" style={{ marginBottom: 0 }}>
         <h3>Add photos</h3>
-        <span className="small muted">JPEG, PNG, WebP, GIF or AVIF · up to 15 MB each</span>
+        <span className="small muted">
+          JPEG, PNG, WebP, GIF or AVIF · up to {formatBytes(MAX_FILE_BYTES)} each · up to {MAX_QUEUE} photos at a time
+        </span>
       </div>
 
       <div
@@ -148,7 +155,9 @@ export function UploadPanel({ albumId, onUploaded }: { albumId: string; onUpload
         }}
       >
         <div style={{ fontWeight: 600, color: 'var(--ink)' }}>Drop photos here</div>
-        <div className="small">or click to choose files</div>
+        <div className="small">
+          or click to choose files · up to {MAX_QUEUE} at a time
+        </div>
         <input
           ref={inputRef}
           type="file"
@@ -181,8 +190,7 @@ export function UploadPanel({ albumId, onUploaded }: { albumId: string; onUpload
             ))}
           </div>
           <div className="small muted">
-            {queue.length} file{queue.length === 1 ? '' : 's'} selected · {formatBytes(totalBytes)} · preview
-            shown before upload
+            {queue.length} of {MAX_QUEUE} photos selected · {formatBytes(totalBytes)} · preview shown before upload
           </div>
           <div className="row">
             <button type="button" className="btn btn-primary btn-sm" onClick={upload} disabled={busy}>

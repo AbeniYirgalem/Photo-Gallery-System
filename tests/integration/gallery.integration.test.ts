@@ -13,6 +13,7 @@ import {
   type PaymentDto,
   type PhotoDto,
   type PremiumPlanDto,
+  type PublicAlbumDto,
   type PublicUser,
   type ShareLinkDto,
   type SharedAlbumDto,
@@ -246,6 +247,95 @@ describe('Photo Gallery System end-to-end contracts', () => {
     });
     expect(original.status).toBe(200);
     expect(original.headers.get('content-disposition')).toContain('attachment');
+  });
+
+  it('lets an owner choose a cover photo older than the four newest photos', async () => {
+    const created = await call<AlbumDto>('album', 'POST', '/albums', {
+      token: owner.token,
+      body: { title: `Cover choice ${run}`, purpose: 'GROUP', visibility: 'PUBLIC' },
+    });
+    expect(created.status).toBe(201);
+    const coverAlbum = created.body;
+    extraAlbums.push({ id: coverAlbum.id, token: owner.token });
+
+    const png = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: { r: 20, g: 90, b: 140 } },
+    })
+      .png()
+      .toBuffer();
+    const form = new FormData();
+    for (let index = 0; index < 6; index += 1) {
+      form.append('files', new Blob([png], { type: 'image/png' }), `cover-${index}.png`);
+    }
+    const uploaded = await call<PhotoDto[]>('upload', 'POST', `/albums/${coverAlbum.id}/photos`, {
+      token: owner.token,
+      form,
+    });
+    expect(uploaded.status).toBe(201);
+    expect(uploaded.body).toHaveLength(6);
+
+    const detail = await waitFor<AlbumDetailDto>(
+      'cover-test photos to process',
+      async () => {
+        const response = await call<AlbumDetailDto>('album', 'GET', `/albums/${coverAlbum.id}`, {
+          token: owner.token,
+        });
+        expect(response.status).toBe(200);
+        return response.body;
+      },
+      (body) => body.photos.every((photo) => photo.status === 'READY'),
+    );
+    const photos = detail.photos;
+    expect(photos).toHaveLength(6);
+    const olderPhoto = photos[photos.length - 1]!;
+    expect(photos.slice(0, 4).some((photo) => photo.id === olderPhoto.id)).toBe(false);
+    expect(olderPhoto.thumbnailUrl).toBeTruthy();
+
+    const setCover = await call<AlbumDto>('album', 'PATCH', `/albums/${coverAlbum.id}/cover`, {
+      token: owner.token,
+      body: { photoId: olderPhoto.id },
+    });
+    expect(setCover.status).toBe(200);
+    expect(setCover.body.coverPhotoId).toBe(olderPhoto.id);
+    expect(setCover.body.coverThumbnailUrl).toBe(olderPhoto.thumbnailUrl);
+
+    const list = await call<AlbumDto[]>('album', 'GET', '/albums', { token: owner.token });
+    expect(list.status).toBe(200);
+    const listed = list.body.find((entry) => entry.id === coverAlbum.id)!;
+    expect(listed.coverPhotoId).toBe(olderPhoto.id);
+    expect(listed.coverThumbnailUrl).toBe(olderPhoto.thumbnailUrl);
+
+    const edited = await call<AlbumDto>('album', 'PATCH', `/albums/${coverAlbum.id}`, {
+      token: owner.token,
+      body: { description: 'Cover survives album edits' },
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.coverPhotoId).toBe(olderPhoto.id);
+    expect(edited.body.coverThumbnailUrl).toBe(olderPhoto.thumbnailUrl);
+
+    const reopened = await call<AlbumDetailDto>('album', 'GET', `/albums/${coverAlbum.id}`, {
+      token: owner.token,
+    });
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.coverPhotoId).toBe(olderPhoto.id);
+    expect(reopened.body.coverThumbnailUrl).toBe(olderPhoto.thumbnailUrl);
+
+    const publicDetail = await call<PublicAlbumDto>('album', 'GET', `/public/albums/${coverAlbum.id}`);
+    expect(publicDetail.status).toBe(200);
+    expect(publicDetail.body.album.coverPhotoId).toBe(olderPhoto.id);
+    expect(publicDetail.body.album.coverThumbnailUrl).toBe(olderPhoto.thumbnailUrl);
+
+    const publicList = await call<AlbumDto[]>('album', 'GET', '/public/albums');
+    expect(publicList.status).toBe(200);
+    const publicListed = publicList.body.find((entry) => entry.id === coverAlbum.id);
+    expect(publicListed).toBeTruthy();
+    expect(publicListed!.coverPhotoId).toBe(olderPhoto.id);
+    expect(publicListed!.coverThumbnailUrl).toBe(olderPhoto.thumbnailUrl);
+
+    const removed = await call('album', 'DELETE', `/albums/${coverAlbum.id}`, { token: owner.token });
+    expect(removed.status).toBe(204);
+    const index = extraAlbums.findIndex((entry) => entry.id === coverAlbum.id);
+    if (index >= 0) extraAlbums.splice(index, 1);
   });
 
   it('creates a share link, serves its QR code and accepts guest comments', async () => {
