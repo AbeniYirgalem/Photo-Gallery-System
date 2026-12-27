@@ -46,8 +46,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                     Aperture
                   </div>
                   <p className="footer-about">
-                    A component-based photo gallery system for SWEG5107 Software Component Design.
-                    Upload, organise by purpose, share by link or QR and read the gallery report.
+                    A photo gallery platform for organizing albums by purpose, sharing them with links or QR codes, and tracking gallery activity.
                   </p>
                 </div>
                 <div className="footer-col">
