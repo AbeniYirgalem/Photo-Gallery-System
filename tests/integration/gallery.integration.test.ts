@@ -385,19 +385,33 @@ describe('Photo Gallery System end-to-end contracts', () => {
         return response.body;
       },
       (rows) => {
-        const types = new Set(rows.map((row) => row.type));
-        return types.has('photo.ready') && types.has('album.shared.owner') && types.has('comment.created');
+        const ready = rows.some((row) => row.type === 'photo.ready' && row.meta?.albumId === album.id);
+        const shared = rows.some(
+          (row) => row.type === 'album.shared.owner' && row.meta?.shareUrl === share.url,
+        );
+        const comment = rows.some(
+          (row) => row.type === 'comment.created' && row.body.includes('Synthetic guest comment'),
+        );
+        return ready && shared && comment;
       },
     );
 
-    const ready = notifications.find((row) => row.type === 'photo.ready')!;
+    // Other albums created earlier (for example by the cover test) also emit
+    // photo.ready notifications, so match the ones belonging to this album.
+    const ready = notifications.find(
+      (row) => row.type === 'photo.ready' && row.meta?.albumId === album.id,
+    )!;
     expect(ready.userId).toBe(owner.user.id);
     expect(ready.meta?.albumId).toBe(album.id);
 
-    const shared = notifications.find((row) => row.type === 'album.shared.owner')!;
+    const shared = notifications.find(
+      (row) => row.type === 'album.shared.owner' && row.meta?.shareUrl === share.url,
+    )!;
     expect(shared.meta?.shareUrl).toBe(share.url);
 
-    const comment = notifications.find((row) => row.type === 'comment.created')!;
+    const comment = notifications.find(
+      (row) => row.type === 'comment.created' && row.body.includes('Synthetic guest comment'),
+    )!;
     expect(comment.body).toContain('Synthetic guest comment');
 
     const stats = await call<{ total: number; unread: number }>('notification', 'GET', '/notifications/stats', {
