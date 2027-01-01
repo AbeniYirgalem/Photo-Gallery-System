@@ -976,18 +976,8 @@ describe('Photo Gallery System end-to-end contracts', () => {
     });
     expect(pendingPayment.status).toBe(201);
 
-    const wrongPassword = await call('auth', 'DELETE', '/auth/me', {
-      token: session.token,
-      body: { password: 'WrongPassword123!' },
-      validate: false,
-    });
-    expect(wrongPassword.status).toBe(400);
-    const stillThere = await call<PublicUser>('auth', 'GET', '/auth/me', { token: session.token });
-    expect(stillThere.status).toBe(200);
-
     const deleted = await call('auth', 'DELETE', '/auth/me', {
       token: session.token,
-      body: { password },
     });
     expect(deleted.status).toBe(204);
 

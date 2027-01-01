@@ -26,9 +26,5 @@ export const updateTierSchema = z.object({
   tier: z.enum(['FREE', 'PREMIUM']),
 });
 
-export const deleteAccountSchema = z.object({
-  password: z.string().min(1).max(128),
-});
-
 export type RegisterBody = z.infer<typeof registerSchema>;
 export type LoginBody = z.infer<typeof loginSchema>;

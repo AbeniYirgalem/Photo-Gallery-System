@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteAccountSchema, loginSchema, registerSchema, updateRoleSchema } from './schemas.js';
+import { loginSchema, registerSchema, updateRoleSchema } from './schemas.js';
 
 describe('registerSchema', () => {
   const valid = { email: 'meron@gallery.local', name: 'Meron Tesfaye', password: 'Password123!' };
@@ -37,14 +37,6 @@ describe('loginSchema', () => {
 
   it('rejects an empty password', () => {
     expect(loginSchema.safeParse({ email: 'a@b.co', password: '' }).success).toBe(false);
-  });
-});
-
-describe('deleteAccountSchema', () => {
-  it('requires a non-empty confirmation password', () => {
-    expect(deleteAccountSchema.parse({ password: 'x' })).toEqual({ password: 'x' });
-    expect(deleteAccountSchema.safeParse({ password: '' }).success).toBe(false);
-    expect(deleteAccountSchema.safeParse({}).success).toBe(false);
   });
 });
 

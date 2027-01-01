@@ -25,11 +25,7 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [prefBusy, setPrefBusy] = useState(false);
   const [prefError, setPrefError] = useState<string | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState('');
-  const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login?next=/account');
@@ -153,51 +149,20 @@ export default function AccountPage() {
     }
   }
 
-  useEffect(() => {
-    if (!deleteOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !deleting) closeDeleteDialog();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteOpen, deleting]);
-
-  function openDeleteDialog() {
-    setDeleteConfirm('');
-    setDeletePassword('');
-    setDeleteError(null);
-    setDeleteOpen(true);
-  }
-
-  function closeDeleteDialog() {
-    if (deleting) return;
-    setDeleteOpen(false);
-    setDeleteConfirm('');
-    setDeletePassword('');
-    setDeleteError(null);
-  }
-
   async function deleteAccount() {
     if (deleting) return;
-    if (deleteConfirm.trim() !== 'DELETE') {
-      setDeleteError('Type DELETE to confirm account deletion.');
-      return;
-    }
-    if (!deletePassword) {
-      setDeleteError('Enter your password to confirm account deletion.');
-      return;
-    }
+    const confirmed = window.confirm(
+      'Are you sure you want to delete your account? This will permanently remove your albums, photos, notifications and payment history. This cannot be undone.',
+    );
+    if (!confirmed) return;
     setDeleting(true);
-    setDeleteError(null);
+    setError(null);
     try {
-      await api('auth', '/auth/me', {
-        method: 'DELETE',
-        body: { password: deletePassword },
-      });
+      await api('auth', '/auth/me', { method: 'DELETE' });
       logout();
       router.replace('/');
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Could not delete your account');
+      setError(err instanceof Error ? err.message : 'Could not delete your account');
       setDeleting(false);
     }
   }
@@ -242,8 +207,13 @@ export default function AccountPage() {
           <Link href="/dashboard" className="btn btn-ghost btn-sm">
             My albums
           </Link>
-          <button type="button" className="btn btn-danger btn-sm" onClick={openDeleteDialog}>
-            Delete account
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() => void deleteAccount()}
+            disabled={deleting}
+          >
+            {deleting ? 'Deleting…' : 'Delete account'}
           </button>
         </div>
       </div>
@@ -451,78 +421,6 @@ export default function AccountPage() {
           </div>
         ) : null}
       </section>
-
-      {deleteOpen ? (
-        <div className="modal-backdrop" onClick={closeDeleteDialog} role="presentation">
-          <div
-            className="modal stack"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-account-title"
-          >
-            <div>
-              <div className="eyebrow" style={{ color: 'var(--brand-error)' }}>
-                Danger zone
-              </div>
-              <h2 id="delete-account-title" style={{ margin: 0, fontSize: '1.2rem' }}>
-                Delete account
-              </h2>
-              <p className="small muted" style={{ margin: '0.35rem 0 0' }}>
-                Permanently deletes your account, albums, photos, notifications, reports and payment history. This
-                cannot be undone.
-              </p>
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="delete-confirm">
-                Type DELETE to confirm
-              </label>
-              <input
-                id="delete-confirm"
-                className="input"
-                value={deleteConfirm}
-                onChange={(event) => setDeleteConfirm(event.target.value)}
-                autoComplete="off"
-                placeholder="DELETE"
-                autoFocus
-                disabled={deleting}
-              />
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="delete-password">
-                Current password
-              </label>
-              <input
-                id="delete-password"
-                type="password"
-                className="input"
-                value={deletePassword}
-                onChange={(event) => setDeletePassword(event.target.value)}
-                autoComplete="current-password"
-                disabled={deleting}
-              />
-            </div>
-            {deleteError ? (
-              <div className="alert alert-error" style={{ margin: 0 }}>
-                {deleteError}
-              </div>
-            ) : null}
-            <div className="row" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="btn btn-ghost" onClick={closeDeleteDialog} disabled={deleting}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => void deleteAccount()}
-                disabled={deleting || deleteConfirm.trim() !== 'DELETE' || !deletePassword}
-              >
-                {deleting ? 'Deleting account…' : 'Delete my account'}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

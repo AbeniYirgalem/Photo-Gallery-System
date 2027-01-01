@@ -19,13 +19,7 @@ import {
   type ServiceDefinition,
 } from '@gallery/common';
 import type { AuthSession, PublicUser } from '@gallery/contracts';
-import {
-  deleteAccountSchema,
-  loginSchema,
-  registerSchema,
-  updateRoleSchema,
-  updateTierSchema,
-} from './schemas.js';
+import { loginSchema, registerSchema, updateRoleSchema, updateTierSchema } from './schemas.js';
 
 /**
  * Auth component - Identity and Access Management.
@@ -106,12 +100,8 @@ export const definition: ServiceDefinition = {
       '/auth/me',
       requireAuth(),
       asyncHandler(async (req, res) => {
-        const { password } = deleteAccountSchema.parse(req.body ?? {});
         const user = await prisma.user.findUnique({ where: { id: req.user!.sub } });
         if (!user) throw notFound('User no longer exists');
-        if (!(await verifyPassword(password, user.passwordHash))) {
-          throw badRequest('Password is incorrect');
-        }
 
         const { albumIds } = await callService<{ albumIds: string[] }>(
           'album',
