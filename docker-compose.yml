@@ -28,6 +28,7 @@ x-service-env: &service-env
   PUBLIC_ALBUM_URL: http://localhost:4011
   PUBLIC_UPLOAD_URL: http://localhost:4012
   PUBLIC_REPORT_URL: http://localhost:4015
+  PUBLIC_PAYMENT_URL: http://localhost:4016
   STORAGE_DRIVER: s3
   S3_ENDPOINT: http://minio:9000
   S3_REGION: us-east-1
@@ -40,7 +41,7 @@ x-service-env: &service-env
   MAIL_FROM: Gallery <no-reply@gallery.local>
   PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
   CHAPA_SECRET_KEY: ${CHAPA_SECRET_KEY:-}
-  CHAPA_BASE_URL: ${CHAPA_BASE_URL:-https://api.chapa.co/v1}
+  CHAPA_BASE_URL: ${CHAPA_BASE_URL:-https://api.chapa.global/v2}
   FREE_ALBUM_LIMIT: ${FREE_ALBUM_LIMIT:-10}
   FREE_PHOTOS_PER_ALBUM: ${FREE_PHOTOS_PER_ALBUM:-500}
   PREMIUM_PRICE_CENTS: ${PREMIUM_PRICE_CENTS:-25000}

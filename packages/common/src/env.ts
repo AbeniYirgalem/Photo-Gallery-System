@@ -92,6 +92,7 @@ export const env = {
     album: str('PUBLIC_ALBUM_URL', `http://localhost:${PORTS.album}`),
     upload: str('PUBLIC_UPLOAD_URL', `http://localhost:${PORTS.upload}`),
     report: str('PUBLIC_REPORT_URL', `http://localhost:${PORTS.report}`),
+    payment: str('PUBLIC_PAYMENT_URL', `http://localhost:${PORTS.payment}`),
   },
 
   storage: {

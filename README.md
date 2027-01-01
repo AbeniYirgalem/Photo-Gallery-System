@@ -174,7 +174,7 @@ Key environment variables (see [`.env.example`](.env.example) for the full list)
 
 - **Storage (`STORAGE_DRIVER`)**: `s3` (default, MinIO/AWS S3 compatible) or `local` (filesystem fallback at `LOCAL_STORAGE_DIR`).
 - **Email (`MAIL_TRANSPORT`)**: `console` (default for local dev) or `smtp` (uses `SMTP_URL`, configured for MailHog in Docker Compose).
-- **Payments (`PAYMENT_PROVIDER`)**: `mock` (default, no network required) or `chapa` (sandbox; requires `CHAPA_SECRET_KEY`).
+- **Payments (`PAYMENT_PROVIDER`)**: `mock` (default, no network required) or `chapa` (sandbox; requires `CHAPA_SECRET_KEY`). The Chapa adapter automatically selects v2 for newer `CHAPA_TEST_...` keys (or a `api.chapa.global/v2` base URL) and v1 for legacy keys. When switching to `chapa`, recreate the payment container so it receives the updated `.env`. Set `PUBLIC_WEB_URL` and `PUBLIC_PAYMENT_URL` to HTTPS public URLs for Chapa return/webhook callbacks; locally the account and checkout pages reconcile pending Chapa payments automatically.
 - **Plan Limits**:
   - `FREE_ALBUM_LIMIT` (default: `10`)
   - `FREE_PHOTOS_PER_ALBUM` (default: `500`)

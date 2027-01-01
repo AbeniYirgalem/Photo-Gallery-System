@@ -9,7 +9,11 @@ info:
     subscription payment record and checkout flow, while the provider sits
     behind the PaymentPort adapter. `mock` (default) returns a checkout URL on
     the web app and confirms immediately; `chapa` calls the Chapa sandbox and
-    reports a pending payment until the provider confirms it. No real money is
+    reports a pending payment until the provider verifies it. For Chapa the
+    browser returns to the local checkout page, which triggers verification,
+    the provider webhook can also settle the payment, and payment reads
+    reconcile pending Chapa records with Chapa (important on localhost where
+    Chapa cannot redirect or send webhooks over HTTP). No real money is
     charged. A successful confirmation upgrades the account tier through the
     auth component and publishes `gallery.payment.succeeded`.
 servers:
@@ -51,6 +55,10 @@ paths:
     get:
       tags: [payments]
       summary: List the caller's subscription payments
+      description: |
+        Pending Chapa payments are verified against Chapa before the list is
+        returned, so a completed purchase becomes SUCCEEDED without a redirect
+        or webhook.
       security:
         - bearerAuth: []
       responses:
@@ -98,10 +106,41 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorBody' }
+  /payments/chapa/webhook:
+    post:
+      tags: [payments]
+      summary: Chapa server-to-server payment notification
+      description: |
+        Public callback endpoint. The payload is used only to locate the payment
+        (`tx_ref` / `trx_ref` / `reference` equals the payment id). The final
+        status is always fetched from Chapa's verify endpoint before Premium is
+        activated, so the webhook body is never trusted on its own.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Notification acknowledged (unknown or settled payments are ignored)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean }
+        '502':
+          $ref: '#/components/responses/Error'
   /payments/{id}:
     get:
       tags: [payments]
       summary: Read one subscription payment
+      description: |
+        A pending Chapa payment is verified against Chapa before it is returned.
       security:
         - bearerAuth: []
       parameters:
@@ -124,13 +163,15 @@ paths:
   /payments/{id}/confirm:
     post:
       tags: [payments]
-      summary: Confirm a sandbox Premium payment
+      summary: Confirm or verify a sandbox Premium payment
       description: |
         Idempotent: confirming an already successful or failed payment returns
-        it unchanged. On success the payment component upgrades the account to
-        PREMIUM through the auth internal interface and publishes
-        `gallery.payment.succeeded`, which the notification component turns
-        into an in-app receipt.
+        it unchanged. For `mock` this completes the payment immediately; for
+        `chapa` it calls Chapa's verify endpoint and returns `202` until Chapa
+        reports success or failure. On success the payment component upgrades
+        the account to PREMIUM through the auth internal interface and
+        publishes `gallery.payment.succeeded`, which the notification component
+        turns into an in-app receipt.
       security:
         - bearerAuth: []
       parameters:

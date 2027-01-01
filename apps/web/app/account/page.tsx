@@ -48,6 +48,37 @@ export default function AccountPage() {
     void load();
   }, [load]);
 
+  // If a payment was reconciled to SUCCEEDED, update the nav chip and gate
+  // state without requiring a full page reload.
+  useEffect(() => {
+    if (user?.tier !== 'PREMIUM' && payments?.some((payment) => payment.status === 'SUCCEEDED')) {
+      void refresh();
+    }
+  }, [payments, user?.tier, refresh]);
+
+  const hasPendingChapaPayment =
+    payments?.some((payment) => payment.provider === 'chapa' && payment.status === 'PENDING') ?? false;
+
+  // Local Chapa checkout cannot redirect or call a webhook over http://localhost,
+  // so keep checking pending Chapa payments while this page is open, and check
+  // immediately when the user returns from the Chapa tab/window.
+  useEffect(() => {
+    if (!hasPendingChapaPayment) return;
+    const check = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    const timer = window.setInterval(check, 5000);
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pageshow', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [hasPendingChapaPayment, load]);
+
   async function upgrade() {
     if (busy) return;
     setBusy(true);

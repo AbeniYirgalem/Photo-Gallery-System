@@ -16,6 +16,7 @@ import {
   PORTS,
   publishEvent,
   requireAuth,
+  type CheckoutSession,
   type ServiceDefinition,
 } from '@gallery/common';
 import {
@@ -93,14 +94,27 @@ export const definition: ServiceDefinition = {
           },
         });
 
-        const session = await getPaymentAdapter().createCheckout({
-          paymentId: payment.id,
-          amountCents: payment.amountCents,
-          currency: payment.currency,
-          description: subscriptionDescription(payment.plan),
-          returnUrl: `${env.publicWebUrl}/checkout/${payment.id}`,
-          customer: { email: req.user!.email, name: req.user!.name },
-        });
+        let session: CheckoutSession;
+        try {
+          session = await getPaymentAdapter().createCheckout({
+            paymentId: payment.id,
+            amountCents: payment.amountCents,
+            currency: payment.currency,
+            description: subscriptionDescription(payment.plan),
+            returnUrl: `${env.publicWebUrl}/checkout/${payment.id}`,
+            callbackUrl: `${env.publicUrls.payment}/payments/chapa/webhook`,
+            customer: { email: req.user!.email, name: req.user!.name },
+          });
+        } catch (error) {
+          // Do not leave an unusable PENDING payment behind when the provider
+          // rejects checkout initialization (for example a bad API key).
+          await prisma.payment.delete({ where: { id: payment.id } }).catch(() => undefined);
+          log.warn('subscription_checkout_failed', {
+            paymentId: payment.id,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        }
 
         const updated = await prisma.payment.update({
           where: { id: payment.id },
@@ -119,8 +133,9 @@ export const definition: ServiceDefinition = {
     );
 
     /**
-     * Sandbox confirmation. The mock checkout page calls this; a real provider
-     * would call a webhook endpoint instead, and the logic below is the same.
+     * Confirmation/verification endpoint. The mock checkout page calls this to
+     * finish a mock payment; for Chapa it queries the provider's verify API, so
+     * returning to the checkout page after paying activates Premium safely.
      * On success the tier is upgraded in auth before the payment is stored as
      * SUCCEEDED, so a failed upgrade can be retried safely.
      */
@@ -134,50 +149,39 @@ export const definition: ServiceDefinition = {
         if (payment.status === 'SUCCEEDED' || payment.status === 'FAILED') {
           return res.json(toPaymentDto(payment));
         }
-        if (!payment.providerRef) throw badRequest('Payment has no provider reference yet');
 
-        const result = await getPaymentAdapter().confirm(payment.providerRef);
-        if (result === 'PENDING') {
-          return res.status(202).json(toPaymentDto(payment));
+        const settled = await settlePendingPayment(payment);
+        if (settled.status === 'PENDING') {
+          return res.status(202).json(toPaymentDto(settled));
         }
+        res.json(toPaymentDto(settled));
+      }),
+    );
 
-        if (result === 'FAILED') {
-          const failed = await prisma.payment.update({
-            where: { id: payment.id },
-            data: { status: 'FAILED', paidAt: null },
+    /**
+     * Chapa server-to-server callback. The payload is only used to locate the
+     * payment (tx_ref is our payment id); the final status always comes from
+     * Chapa's verify endpoint, so a forged webhook cannot upgrade an account.
+     */
+    app.post(
+      '/payments/chapa/webhook',
+      asyncHandler(async (req, res) => {
+        const reference = webhookReference(req.body, req.query as Record<string, unknown>);
+        if (!reference) return res.json({ received: true });
+        const payment = await prisma.payment.findUnique({ where: { id: reference } });
+        if (!payment || payment.provider !== 'chapa' || payment.status !== 'PENDING') {
+          return res.json({ received: true });
+        }
+        try {
+          await settlePendingPayment(payment);
+          return res.json({ received: true });
+        } catch (error) {
+          log.warn('chapa_webhook_failed', {
+            paymentId: payment.id,
+            message: error instanceof Error ? error.message : String(error),
           });
-          return res.json(toPaymentDto(failed));
+          return res.status(502).json({ received: false });
         }
-
-        if (payment.plan === PREMIUM_PLAN) {
-          await callService<PublicUser>('auth', `/internal/users/${payment.userId}/tier`, {
-            method: 'PATCH',
-            internal: true,
-            body: { tier: 'PREMIUM' },
-          });
-        }
-
-        const updated = await prisma.payment.update({
-          where: { id: payment.id },
-          data: { status: 'SUCCEEDED', paidAt: new Date() },
-        });
-
-        await publishEvent(
-          {
-            type: EVENT_CHANNELS.paymentSucceeded,
-            source: 'payment',
-            payload: {
-              paymentId: updated.id,
-              userId: updated.userId,
-              plan: updated.plan as PremiumPlan,
-              amountCents: updated.amountCents,
-              currency: updated.currency,
-            },
-          },
-          'payment',
-        );
-
-        res.json(toPaymentDto(updated));
       }),
     );
 
@@ -190,7 +194,18 @@ export const definition: ServiceDefinition = {
           orderBy: { createdAt: 'desc' },
           take: 50,
         });
-        res.json(payments.map(toPaymentDto));
+        // Local development cannot receive Chapa redirects/webhooks over
+        // http://localhost, so reconcile pending Chapa payments whenever the
+        // list is loaded. Verification still happens against Chapa itself.
+        for (const payment of payments) {
+          await reconcilePendingChapaPayment(payment);
+        }
+        const refreshed = await prisma.payment.findMany({
+          where: { userId: req.user!.sub },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        });
+        res.json(refreshed.map(toPaymentDto));
       }),
     );
 
@@ -198,16 +213,110 @@ export const definition: ServiceDefinition = {
       '/payments/:id',
       requireAuth(),
       asyncHandler(async (req, res) => {
-        const payment = await prisma.payment.findUnique({ where: { id: req.params.id } });
+        let payment = await prisma.payment.findUnique({ where: { id: req.params.id } });
         if (!payment) throw notFound('Payment not found');
         if (!canAccess({ userId: req.user!.sub, role: req.user!.role }, payment.userId)) {
           throw forbidden('This payment belongs to another account');
         }
+        payment = await reconcilePendingChapaPayment(payment);
         res.json(toPaymentDto(payment));
       }),
     );
   },
 };
+
+/**
+ * Best-effort reconciliation used by read endpoints. A pending Chapa payment
+ * may have been completed while the user was away and no redirect/webhook
+ * reached this local app; querying Chapa turns it into SUCCEEDED. Provider or
+ * network errors leave the record PENDING so the next attempt can retry.
+ */
+async function reconcilePendingChapaPayment(payment: Payment): Promise<Payment> {
+  if (payment.status !== 'PENDING' || payment.provider !== 'chapa') return payment;
+  if (getPaymentAdapter().provider !== 'chapa') return payment;
+  try {
+    return await settlePendingPayment(payment);
+  } catch (error) {
+    log.warn('payment_reconcile_failed', {
+      paymentId: payment.id,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return payment;
+  }
+}
+
+async function settlePendingPayment(payment: Payment): Promise<Payment> {
+  if (payment.status !== 'PENDING') return payment;
+  if (!payment.providerRef) throw badRequest('Payment has no provider reference yet');
+
+  const adapter = getPaymentAdapter();
+  if (adapter.provider !== payment.provider) {
+    throw badRequest(
+      `This payment was created with the ${payment.provider} provider, but the active provider is ${adapter.provider}`,
+    );
+  }
+
+  const result = await adapter.confirm(payment.providerRef, {
+    amountCents: payment.amountCents,
+    currency: payment.currency,
+    reference: payment.id,
+  });
+  if (result === 'PENDING') return payment;
+
+  if (result === 'FAILED') {
+    return prisma.payment.update({
+      where: { id: payment.id },
+      data: { status: 'FAILED', paidAt: null },
+    });
+  }
+
+  if (payment.plan === PREMIUM_PLAN) {
+    await callService<PublicUser>('auth', `/internal/users/${payment.userId}/tier`, {
+      method: 'PATCH',
+      internal: true,
+      body: { tier: 'PREMIUM' },
+    });
+  }
+
+  const updated = await prisma.payment.update({
+    where: { id: payment.id },
+    data: { status: 'SUCCEEDED', paidAt: new Date() },
+  });
+
+  await publishEvent(
+    {
+      type: EVENT_CHANNELS.paymentSucceeded,
+      source: 'payment',
+      payload: {
+        paymentId: updated.id,
+        userId: updated.userId,
+        plan: updated.plan as PremiumPlan,
+        amountCents: updated.amountCents,
+        currency: updated.currency,
+      },
+    },
+    'payment',
+  );
+
+  return updated;
+}
+
+function webhookReference(body: unknown, query: Record<string, unknown>): string | null {
+  const candidates: unknown[] = [];
+  if (body && typeof body === 'object') {
+    const record = body as Record<string, unknown>;
+    candidates.push(record.tx_ref, record.trx_ref, record.reference);
+    if (record.data && typeof record.data === 'object') {
+      const data = record.data as Record<string, unknown>;
+      candidates.push(data.tx_ref, data.trx_ref, data.reference);
+    }
+  }
+  candidates.push(query.tx_ref, query.trx_ref, query.reference);
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return null;
+}
 
 const createPaymentSchema = z.object({
   plan: z.literal('PREMIUM').default('PREMIUM'),

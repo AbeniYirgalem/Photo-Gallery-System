@@ -55,6 +55,7 @@ export {
   type CheckoutRequest,
   type CheckoutSession,
   type PaymentPort,
+  type PaymentVerificationContext,
   type ProviderStatus,
 } from './payment.js';
 export { callService, type CallOptions, type ComponentName } from './service-client.js';

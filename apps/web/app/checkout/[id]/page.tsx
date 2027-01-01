@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PaymentDto } from '@gallery/contracts';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/components/AuthProvider';
@@ -10,10 +10,10 @@ import { api } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 
 /**
- * Sandbox checkout page for the Premium subscription. The payment component
- * returns `${PUBLIC_WEB_URL}/checkout/{paymentId}` as the checkout URL for the
- * mock adapter; this page confirms the payment through
- * `POST /payments/:id/confirm`, which upgrades the account tier in auth.
+ * Sandbox checkout page for the Premium subscription. The mock adapter links
+ * directly here; the Chapa adapter redirects back here after payment. In both
+ * cases `POST /payments/:id/confirm` verifies the payment and upgrades the
+ * account tier in auth.
  */
 export default function CheckoutPage() {
   const params = useParams<{ id: string }>();
@@ -22,6 +22,7 @@ export default function CheckoutPage() {
   const [payment, setPayment] = useState<PaymentDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const autoVerifiedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace(`/login?next=/checkout/${params.id}`);
@@ -62,6 +63,23 @@ export default function CheckoutPage() {
     }
   }
 
+  // Chapa redirects the browser back here after checkout. Verify once with the
+  // payment service as soon as a pending Chapa payment loads, then keep
+  // checking while it remains pending (for example if the user returned early
+  // or Chapa was still processing the transaction).
+  useEffect(() => {
+    if (!payment || payment.status !== 'PENDING' || payment.provider === 'mock') return;
+    if (autoVerifiedRef.current !== payment.id) {
+      autoVerifiedRef.current = payment.id;
+      void confirm();
+    }
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void confirm();
+    }, 5000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payment?.id, payment?.status, payment?.provider]);
+
   if (loading || !user) {
     return (
       <div className="shell page">
@@ -72,11 +90,14 @@ export default function CheckoutPage() {
 
   return (
     <div className="shell page" style={{ maxWidth: 640 }}>
-      <div className="eyebrow">Sandbox checkout</div>
+      <div className="eyebrow">
+        {payment?.provider === 'chapa' ? 'Chapa sandbox checkout' : 'Sandbox checkout'}
+      </div>
       <h1 style={{ marginBottom: '0.4rem' }}>Premium subscription</h1>
       <p>
-        Unlock unlimited albums and more than 500 photos per album. No real money moves through this page — the
-        payment component runs its mock adapter.
+        {payment?.provider === 'chapa'
+          ? 'Complete the payment on Chapa’s checkout page. When you return here we verify the transaction directly with Chapa before activating Premium.'
+          : 'Unlock unlimited albums and more than 500 photos per album. No real money moves through this page — the payment component runs its mock adapter.'}
       </p>
 
       {error ? <div className="alert alert-error">{error}</div> : null}
@@ -123,11 +144,26 @@ export default function CheckoutPage() {
             <div className="stack-sm" style={{ marginTop: '1.2rem' }}>
               <button type="button" className="btn btn-primary btn-block" onClick={confirm} disabled={busy}>
                 {busy
-                  ? 'Confirming…'
-                  : `Pay ${formatMoney(payment.amountCents, payment.currency)} and activate Premium (sandbox)`}
+                  ? payment.provider === 'chapa'
+                    ? 'Verifying with Chapa…'
+                    : 'Confirming…'
+                  : payment.provider === 'chapa'
+                    ? 'Verify payment with Chapa'
+                    : `Pay ${formatMoney(payment.amountCents, payment.currency)} and activate Premium (sandbox)`}
               </button>
               <p className="small muted center" style={{ margin: 0 }}>
-                Calls <code>POST /payments/{payment.id}/confirm</code>. A real provider would call a webhook instead.
+                {payment.provider === 'chapa' ? (
+                  <>
+                    Verifies this transaction with Chapa through{' '}
+                    <code>POST /payments/{payment.id}/confirm</code>. Premium is activated only after Chapa reports
+                    success.
+                  </>
+                ) : (
+                  <>
+                    Calls <code>POST /payments/{payment.id}/confirm</code>. A real provider would call a webhook
+                    instead.
+                  </>
+                )}
               </p>
             </div>
           ) : null}
