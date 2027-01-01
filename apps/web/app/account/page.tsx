@@ -81,20 +81,39 @@ export default function AccountPage() {
 
   async function upgrade() {
     if (busy) return;
-    setBusy(true);
     setError(null);
+
+    // Open the tab synchronously inside the click so the browser does not treat
+    // it as a pop-up. Chapa checkout stays in this new tab; mock checkout (used
+    // by integration tests) still uses the current tab.
+    const checkoutTab = window.open('about:blank', '_blank');
+    if (!checkoutTab) {
+      setError('Your browser blocked the checkout tab. Please allow pop-ups for this site and try again.');
+      return;
+    }
+    checkoutTab.opener = null;
+
+    setBusy(true);
     try {
       const payment = await api<PaymentDto>('payment', '/payments', {
         method: 'POST',
         body: { plan: plan?.plan ?? 'PREMIUM' },
       });
-      if (payment.checkoutUrl) {
-        window.location.href = payment.checkoutUrl;
+      if (!payment.checkoutUrl) {
+        checkoutTab.close();
+        setError('The payment component did not return a checkout URL.');
+        setBusy(false);
         return;
       }
-      setError('The payment component did not return a checkout URL.');
-      setBusy(false);
+      if (payment.provider === 'chapa') {
+        checkoutTab.location.href = payment.checkoutUrl;
+        setBusy(false);
+        return;
+      }
+      checkoutTab.close();
+      window.location.href = payment.checkoutUrl;
     } catch (err) {
+      checkoutTab.close();
       if (err instanceof ApiError && err.status === 409) {
         // The account was upgraded elsewhere (for example in another tab).
         await refresh();

@@ -1091,31 +1091,37 @@ code {
   background-position: center;
 }
 .album-shot:first-child { grid-column: 1 / -1; }
+/* Left page: wedding & celebrations */
 .shot-a {
-  background:
-    radial-gradient(circle at 68% 30%, #fff3c4 0 8%, transparent 9%),
-    linear-gradient(180deg, #ffb89e 0%, var(--testimonial-orange) 30%, #c2410c 60%, var(--charcoal) 100%);
+  background-color: #f3e5d7;
+  background-image: url('/hero/wedding-couple.jpg');
+  background-position: center 18%;
 }
 .shot-b {
-  background:
-    radial-gradient(circle at 30% 28%, #ffffff 0 9%, transparent 10%),
-    linear-gradient(165deg, #bfe4ff 0%, var(--brand-tag) 42%, var(--hero-dark-from) 100%);
+  background-color: #6b1f2d;
+  background-image: url('/hero/wedding-cake.jpg');
+  background-position: center 48%;
 }
 .shot-c {
-  background: linear-gradient(155deg, var(--brand-green-soft) 0%, var(--brand-green) 38%, var(--brand-green-deep) 68%, var(--hero-dark-from) 100%);
+  background-color: #e7b77a;
+  background-image: url('/hero/birthday-cake.jpg');
+  background-position: center 55%;
 }
+/* Right page: summer memories & new life */
 .shot-d {
-  background:
-    radial-gradient(circle at 26% 30%, var(--brand-green) 0 7%, transparent 8%),
-    linear-gradient(180deg, var(--hero-dark-from) 0%, var(--hero-dark-to) 42%, var(--brand-green-deep) 78%, var(--brand-green) 100%);
+  background-color: #96a98f;
+  background-image: url('/hero/summer-vibes.jpg');
+  background-position: center 50%;
 }
 .shot-e {
-  background:
-    radial-gradient(circle at 72% 24%, #fff7ed 0 8%, transparent 9%),
-    linear-gradient(160deg, #ffd6c9 0%, var(--testimonial-orange) 42%, #9a3412 74%, var(--charcoal) 100%);
+  background-color: #c9c9c9;
+  background-image: url('/hero/maternity.jpg');
+  background-position: center 35%;
 }
 .shot-f {
-  background: linear-gradient(180deg, #ffffff 0%, var(--hero-sky-from) 34%, var(--brand-tag) 72%, var(--hero-dark-from) 100%);
+  background-color: #d8d8d8;
+  background-image: url('/hero/newborn.jpg');
+  background-position: center 35%;
 }
 .hero-album-shadow {
   position: absolute;

@@ -65,7 +65,11 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="hero-album" aria-hidden="true">
+          <div
+            className="hero-album"
+            role="img"
+            aria-label="A photo album with wedding, birthday, summer road trip, maternity and newborn pictures."
+          >
             <span className="hero-album-halo" />
             <div className="hero-album-book">
               <div className="album-page album-page-left">
