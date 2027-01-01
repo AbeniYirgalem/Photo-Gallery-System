@@ -57,6 +57,37 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /internal/albums/events:
+    delete:
+      tags: [events]
+      summary: Purge activity events for deleted albums (service-to-service)
+      security:
+        - internalKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [albumIds]
+              properties:
+                albumIds:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200':
+          description: Number of deleted events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: integer, minimum: 0 }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
   /reports/gallery:
     get:
       tags: [reports]
@@ -154,6 +185,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    internalKey:
+      type: apiKey
+      in: header
+      name: x-internal-key
   parameters:
     From:
       name: from

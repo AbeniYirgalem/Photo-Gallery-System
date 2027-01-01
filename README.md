@@ -2,7 +2,7 @@
 
 A component-based photo gallery application built as an npm workspace monorepo for **SWEG5107 — Software Component Design**.
 
-It supports account management, album creation with purpose categories (including custom purposes), photo uploads with asynchronous image processing, public and private sharing with QR codes, album following, comments, in-app/email notifications, activity reporting with PDF/Excel exports, and sandbox Premium subscription upgrades.
+It supports account management (including email notification unsubscribe and permanent account deletion), album creation with purpose categories (including custom purposes), photo uploads with asynchronous image processing, public and private sharing with QR codes, album following, comments, in-app/email notifications, activity reporting with PDF/Excel exports, and sandbox Premium subscription upgrades.
 
 ## Architecture
 
@@ -49,11 +49,11 @@ flowchart LR
 | Service | Port | Responsibility |
 | --- | --- | --- |
 | **web** (`apps/web`) | `3000` | Next.js 15 / React 19 browser frontend |
-| **auth** (`services/auth`) | `4010` | Registration, login, JWT auth, roles (`ADMIN`, `OWNER`, `VIEWER`), subscription tier (`FREE` / `PREMIUM`) |
+| **auth** (`services/auth`) | `4010` | Registration, login, JWT auth, roles (`ADMIN`, `OWNER`, `VIEWER`), subscription tier (`FREE` / `PREMIUM`), account deletion orchestration |
 | **album** (`services/album`) | `4011` | Albums, cover selection, share links, QR codes, comments, album follows, Free tier album limit |
 | **upload** (`services/upload`) | `4012` | Photo uploads, file serving, photo metadata, Free tier per-album photo limit |
 | **worker** (`services/worker`) | `4013` | Async image processing consumer (subscribes to `gallery.photo.uploaded`, emits `gallery.photo.processed`) |
-| **notification** (`services/notification`) | `4014` | Subscribes to domain events; creates in-app notifications and sends email via console or SMTP |
+| **notification** (`services/notification`) | `4014` | Subscribes to domain events; creates in-app notifications, sends email via console or SMTP, and stores unsubscribe preferences |
 | **report** (`services/report`) | `4015` | Activity logging (views/downloads), filtered gallery reports, PDF and Excel exports |
 | **payment** (`services/payment`) | `4016` | Sandbox Premium checkout via `PaymentPort` adapter (`mock` or `chapa`) |
 

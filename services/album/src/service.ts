@@ -868,6 +868,57 @@ export const definition: ServiceDefinition = {
       }),
     );
 
+    /** Album ids owned by an account; used when auth deletes that account. */
+    app.get(
+      '/internal/users/:userId/albums',
+      requireService(),
+      asyncHandler(async (req, res) => {
+        const albums = await prisma.album.findMany({
+          where: { ownerId: req.params.userId },
+          select: { id: true },
+        });
+        res.json({ albumIds: albums.map((album) => album.id) });
+      }),
+    );
+
+    /**
+     * Account-deletion hook: purge every album owned by the account (asking
+     * upload to remove the photos) plus the account's follows and comments.
+     */
+    app.delete(
+      '/internal/users/:userId/albums',
+      requireService(),
+      asyncHandler(async (req, res) => {
+        const userId = req.params.userId;
+        const albums = await prisma.album.findMany({
+          where: { ownerId: userId },
+          select: { id: true },
+        });
+        for (const album of albums) {
+          try {
+            await callService('upload', `/internal/albums/${album.id}/photos`, {
+              method: 'DELETE',
+              internal: true,
+            });
+          } catch (error) {
+            log.warn('photo_purge_failed', {
+              albumId: album.id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+        const deletedAlbums = await prisma.album.deleteMany({ where: { ownerId: userId } });
+        const deletedFollows = await prisma.albumFollow.deleteMany({ where: { userId } });
+        const deletedComments = await prisma.comment.deleteMany({ where: { authorId: userId } });
+        res.json({
+          albumIds: albums.map((album) => album.id),
+          deletedAlbums: deletedAlbums.count,
+          deletedFollows: deletedFollows.count,
+          deletedComments: deletedComments.count,
+        });
+      }),
+    );
+
     /**
      * Followers of an album, with e-mail addresses resolved through the auth
      * user directory. Used by the notification component when a photo is ready.

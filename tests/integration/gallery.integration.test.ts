@@ -915,6 +915,100 @@ describe('Photo Gallery System end-to-end contracts', () => {
     expect(badEvent.status).toBe(404);
   });
 
+  it('lets a user unsubscribe from e-mails and permanently delete their account and data', async () => {
+    const email = `delete-${run}@gallery.test`;
+    const registered = await call<AuthSession>('auth', 'POST', '/auth/register', {
+      body: { email, name: 'Temporary Account', password },
+    });
+    expect(registered.status).toBe(201);
+    const session = registered.body;
+
+    // E-mail preference defaults to enabled and can be toggled off and on.
+    const initialPref = await call<{ emailEnabled: boolean }>(
+      'notification',
+      'GET',
+      '/notification-preferences',
+      { token: session.token },
+    );
+    expect(initialPref.status).toBe(200);
+    expect(initialPref.body.emailEnabled).toBe(true);
+
+    const unsubscribed = await call<{ emailEnabled: boolean }>(
+      'notification',
+      'PATCH',
+      '/notification-preferences',
+      { token: session.token, body: { emailEnabled: false } },
+    );
+    expect(unsubscribed.status).toBe(200);
+    expect(unsubscribed.body.emailEnabled).toBe(false);
+    const afterUnsub = await call<{ emailEnabled: boolean }>(
+      'notification',
+      'GET',
+      '/notification-preferences',
+      { token: session.token },
+    );
+    expect(afterUnsub.body.emailEnabled).toBe(false);
+
+    const created = await call<AlbumDto>('album', 'POST', '/albums', {
+      token: session.token,
+      body: { title: `Delete me ${run}`, purpose: 'INDIVIDUAL', visibility: 'PRIVATE' },
+    });
+    expect(created.status).toBe(201);
+    const tempAlbum = created.body;
+
+    const png = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: { r: 80, g: 120, b: 160 } },
+    })
+      .png()
+      .toBuffer();
+    const form = new FormData();
+    form.append('files', new Blob([png], { type: 'image/png' }), 'delete-me.png');
+    const uploaded = await call<PhotoDto[]>('upload', 'POST', `/albums/${tempAlbum.id}/photos`, {
+      token: session.token,
+      form,
+    });
+    expect(uploaded.status).toBe(201);
+    const photo = uploaded.body[0]!;
+
+    const pendingPayment = await call<PaymentDto>('payment', 'POST', '/payments', {
+      token: session.token,
+      body: { plan: 'PREMIUM' },
+    });
+    expect(pendingPayment.status).toBe(201);
+
+    const wrongPassword = await call('auth', 'DELETE', '/auth/me', {
+      token: session.token,
+      body: { password: 'WrongPassword123!' },
+      validate: false,
+    });
+    expect(wrongPassword.status).toBe(400);
+    const stillThere = await call<PublicUser>('auth', 'GET', '/auth/me', { token: session.token });
+    expect(stillThere.status).toBe(200);
+
+    const deleted = await call('auth', 'DELETE', '/auth/me', {
+      token: session.token,
+      body: { password },
+    });
+    expect(deleted.status).toBe(204);
+
+    const gone = await call('auth', 'GET', '/auth/me', { token: session.token });
+    expect(gone.status).toBe(404);
+    const missingAlbum = await call('album', 'GET', `/albums/${tempAlbum.id}`, {
+      token: session.token,
+      validate: false,
+    });
+    expect(missingAlbum.status).toBe(404);
+    const missingPhoto = await call('upload', 'GET', new URL(photo.fileUrl).pathname, {
+      validate: false,
+    });
+    expect(missingPhoto.status).toBe(404);
+    const paymentsAfter = await call<PaymentDto[]>('payment', 'GET', '/payments', {
+      token: session.token,
+    });
+    expect(paymentsAfter.status).toBe(200);
+    expect(paymentsAfter.body).toHaveLength(0);
+  });
+
   it('revokes a share link and deletes the album with its photos', async () => {
     const revoked = await call<ShareLinkDto>('album', 'DELETE', `/share-links/${share.id}`, { token: owner.token });
     expect(revoked.status).toBe(200);

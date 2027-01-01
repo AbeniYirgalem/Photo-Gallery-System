@@ -3,6 +3,7 @@ import { prisma } from '@gallery/db';
 import {
   asyncHandler,
   badRequest,
+  callService,
   conflict,
   createService,
   forbidden,
@@ -18,16 +19,25 @@ import {
   type ServiceDefinition,
 } from '@gallery/common';
 import type { AuthSession, PublicUser } from '@gallery/contracts';
-import { loginSchema, registerSchema, updateRoleSchema, updateTierSchema } from './schemas.js';
+import {
+  deleteAccountSchema,
+  loginSchema,
+  registerSchema,
+  updateRoleSchema,
+  updateTierSchema,
+} from './schemas.js';
 
 /**
  * Auth component - Identity and Access Management.
  *
  * Provided interface:
- *   POST /auth/register, POST /auth/login, GET /auth/me, GET /users,
- *   PATCH /users/:id/role, GET /internal/users/:id, PATCH /internal/users/:id/tier
+ *   POST /auth/register, POST /auth/login, GET /auth/me, DELETE /auth/me,
+ *   GET /users, PATCH /users/:id/role, GET /internal/users/:id,
+ *   PATCH /internal/users/:id/tier
  * Required interfaces:
- *   PostgreSQL (User table). It depends on no other component.
+ *   PostgreSQL (User table). Account deletion asks each component that owns
+ *   user data (album, upload, report, notification, payment) to purge it
+ *   through their internal interfaces before removing the User row.
  *
  * The account also owns the subscription tier (FREE / PREMIUM). The payment
  * component upgrades the tier through the internal interface after a successful
@@ -84,6 +94,64 @@ export const definition: ServiceDefinition = {
         const user = await prisma.user.findUnique({ where: { id: req.user!.sub } });
         if (!user) throw notFound('User no longer exists');
         res.json(toPublicUser(user));
+      }),
+    );
+
+    /**
+     * Permanently delete the signed-in account. Data owned by other components
+     * is purged through their internal interfaces first, so a failed cleanup
+     * leaves the account in place and can be retried safely.
+     */
+    app.delete(
+      '/auth/me',
+      requireAuth(),
+      asyncHandler(async (req, res) => {
+        const { password } = deleteAccountSchema.parse(req.body ?? {});
+        const user = await prisma.user.findUnique({ where: { id: req.user!.sub } });
+        if (!user) throw notFound('User no longer exists');
+        if (!(await verifyPassword(password, user.passwordHash))) {
+          throw badRequest('Password is incorrect');
+        }
+
+        const { albumIds } = await callService<{ albumIds: string[] }>(
+          'album',
+          `/internal/users/${user.id}/albums`,
+          { internal: true },
+        );
+
+        await Promise.all([
+          callService('report', '/internal/albums/events', {
+            method: 'DELETE',
+            internal: true,
+            body: { albumIds },
+            timeoutMs: 15_000,
+          }),
+          callService('notification', `/internal/users/${user.id}`, {
+            method: 'DELETE',
+            internal: true,
+            query: { email: user.email },
+            timeoutMs: 15_000,
+          }),
+          callService('payment', `/internal/users/${user.id}/payments`, {
+            method: 'DELETE',
+            internal: true,
+            timeoutMs: 15_000,
+          }),
+        ]);
+
+        await callService('album', `/internal/users/${user.id}/albums`, {
+          method: 'DELETE',
+          internal: true,
+          timeoutMs: 30_000,
+        });
+        await callService('upload', `/internal/users/${user.id}/photos`, {
+          method: 'DELETE',
+          internal: true,
+          timeoutMs: 30_000,
+        });
+
+        await prisma.user.delete({ where: { id: user.id } });
+        res.status(204).send();
       }),
     );
 

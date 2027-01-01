@@ -426,6 +426,8 @@ code {
 }
 
 .card-flush { padding: 0; overflow: hidden; }
+.danger-card { border-color: #f0c2c4; }
+.danger-card .eyebrow { color: var(--brand-error); }
 
 .panel {
   background: var(--canvas);

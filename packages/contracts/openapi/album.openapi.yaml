@@ -592,6 +592,59 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /internal/users/{userId}/albums:
+    get:
+      tags: [internal]
+      summary: List album ids owned by an account (service-to-service)
+      security:
+        - internalKey: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Album ids owned by the account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [albumIds]
+                properties:
+                  albumIds:
+                    type: array
+                    items: { type: string }
+        '401':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [internal]
+      summary: Purge an account's albums, follows and comments (service-to-service)
+      description: Used by auth when deleting an account; photo rows are purged through upload.
+      security:
+        - internalKey: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Number of removed rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [albumIds, deletedAlbums, deletedFollows, deletedComments]
+                properties:
+                  albumIds:
+                    type: array
+                    items: { type: string }
+                  deletedAlbums: { type: integer, minimum: 0 }
+                  deletedFollows: { type: integer, minimum: 0 }
+                  deletedComments: { type: integer, minimum: 0 }
+        '401':
+          $ref: '#/components/responses/Error'
   /internal/albums/{id}/followers:
     get:
       tags: [internal]

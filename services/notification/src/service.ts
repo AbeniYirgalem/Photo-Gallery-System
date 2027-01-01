@@ -9,6 +9,7 @@ import {
   createService,
   PORTS,
   requireAuth,
+  requireService,
   type ServiceDefinition,
 } from '@gallery/common';
 import {
@@ -38,7 +39,9 @@ const log = createLogger('notification');
  * component (to resolve an album title for a human-readable message).
  *
  * Provided interface:  GET /notifications, PATCH /notifications/:id/read,
- *                      POST /notifications/read-all
+ *                      POST /notifications/read-all,
+ *                      GET/PATCH /notification-preferences,
+ *                      DELETE /internal/users/:userId
  * Required interfaces: event bus, e-mail adapter, album component
  *                      (/internal/albums/:id, /internal/albums/:id/followers)
  */
@@ -80,6 +83,65 @@ export const definition: ServiceDefinition = {
           where: { userId: req.user!.sub, readAt: null },
         });
         res.json({ count });
+      }),
+    );
+
+    const preferenceSchema = z.object({ emailEnabled: z.boolean() });
+
+    /** Whether e-mail delivery is enabled for the signed-in account. */
+    app.get(
+      '/notification-preferences',
+      requireAuth(),
+      asyncHandler(async (req, res) => {
+        const preference = await prisma.notificationPreference.findUnique({
+          where: { userId: req.user!.sub },
+        });
+        res.json({ emailEnabled: preference?.emailEnabled ?? true });
+      }),
+    );
+
+    /** Unsubscribe from (or resubscribe to) notification e-mails. */
+    app.patch(
+      '/notification-preferences',
+      requireAuth(),
+      asyncHandler(async (req, res) => {
+        const { emailEnabled } = preferenceSchema.parse(req.body ?? {});
+        const preference = await prisma.notificationPreference.upsert({
+          where: { userId: req.user!.sub },
+          create: {
+            userId: req.user!.sub,
+            email: req.user!.email.toLowerCase(),
+            emailEnabled,
+          },
+          update: {
+            email: req.user!.email.toLowerCase(),
+            emailEnabled,
+          },
+        });
+        res.json({ emailEnabled: preference.emailEnabled });
+      }),
+    );
+
+    /** Account-deletion hook: remove notifications and preferences for a user. */
+    app.delete(
+      '/internal/users/:userId',
+      requireService(),
+      asyncHandler(async (req, res) => {
+        const email =
+          typeof req.query.email === 'string' && req.query.email.trim()
+            ? req.query.email.trim().toLowerCase()
+            : null;
+        const where = email
+          ? {
+              OR: [
+                { userId: req.params.userId },
+                { email: { equals: email, mode: 'insensitive' as const } },
+              ],
+            }
+          : { userId: req.params.userId };
+        const deleted = await prisma.notification.deleteMany({ where });
+        await prisma.notificationPreference.deleteMany({ where });
+        res.json({ deleted: deleted.count });
       }),
     );
 
@@ -285,7 +347,7 @@ async function deliver(draft: NotificationDraft): Promise<void> {
   });
   log.info('notification_created', { type: draft.type, userId: draft.userId, email: draft.email });
 
-  if (draft.emailMessage) {
+  if (draft.emailMessage && (await emailDeliveryEnabled(draft))) {
     // The in-app row is the durable record. A transient SMTP failure must not
     // fail the job, because the retry would insert a second notification row.
     try {
@@ -298,4 +360,21 @@ async function deliver(draft: NotificationDraft): Promise<void> {
       });
     }
   }
+}
+
+/**
+ * Accounts unsubscribe to stop e-mail delivery while in-app notifications keep
+ * working. External recipients without an account have no preference row.
+ */
+async function emailDeliveryEnabled(draft: NotificationDraft): Promise<boolean> {
+  if (!draft.emailMessage) return false;
+  const matches: Array<{ userId?: string; email?: string }> = [];
+  if (draft.userId) matches.push({ userId: draft.userId });
+  const to = draft.emailMessage.to.trim().toLowerCase();
+  if (to) matches.push({ email: to });
+  if (matches.length === 0) return true;
+  const optOuts = await prisma.notificationPreference.count({
+    where: { OR: matches, emailEnabled: false },
+  });
+  return optOuts === 0;
 }

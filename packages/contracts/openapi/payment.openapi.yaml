@@ -201,12 +201,39 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorBody' }
         '404':
           $ref: '#/components/responses/Error'
+  /internal/users/{userId}/payments:
+    delete:
+      tags: [payments]
+      summary: Purge payment history for a deleted account (service-to-service)
+      security:
+        - internalKey: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Number of deleted payment rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: integer, minimum: 0 }
+        '401':
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    internalKey:
+      type: apiKey
+      in: header
+      name: x-internal-key
   responses:
     Error:
       description: Error response

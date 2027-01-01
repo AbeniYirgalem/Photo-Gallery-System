@@ -91,6 +91,8 @@ export function albumSharedDrafts(event: AlbumSharedEvent): NotificationDraft[] 
             ? `This link expires on ${new Date(event.payload.expiresAt).toUTCString()}.`
             : 'This link does not expire.',
           '',
+          `Unsubscribe from notification e-mails: ${env.publicWebUrl}/account#notifications`,
+          '',
           env.mail.from,
         ].join('\n'),
       },
@@ -126,6 +128,8 @@ export function commentDraft(event: CommentCreatedEvent): NotificationDraft & { 
               event.payload.body,
               '',
               `Open the album: ${env.publicWebUrl}/albums/${event.payload.albumId}`,
+              '',
+              `Unsubscribe from notification e-mails: ${env.publicWebUrl}/account#notifications`,
               '',
               env.mail.from,
             ].join('\n'),

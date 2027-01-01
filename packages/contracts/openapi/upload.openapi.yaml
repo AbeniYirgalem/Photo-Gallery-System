@@ -189,6 +189,30 @@ paths:
                   deleted: { type: integer, minimum: 0 }
         '401':
           $ref: '#/components/responses/Error'
+  /internal/users/{userId}/photos:
+    delete:
+      tags: [internal]
+      summary: Purge photos owned by an account (service-to-service)
+      description: Used by auth when deleting an account, after owned albums have been purged.
+      security:
+        - internalKey: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Number of deleted rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: integer, minimum: 0 }
+        '401':
+          $ref: '#/components/responses/Error'
   /internal/photos:
     get:
       tags: [internal]

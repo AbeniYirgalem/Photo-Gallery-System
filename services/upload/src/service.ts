@@ -292,6 +292,18 @@ export const definition: ServiceDefinition = {
       }),
     );
 
+    /** Account-deletion hook: remove any photos still owned by the account. */
+    app.delete(
+      '/internal/users/:userId/photos',
+      requireService(),
+      asyncHandler(async (req, res) => {
+        const photos = await prisma.photo.findMany({ where: { ownerId: req.params.userId } });
+        await Promise.all(photos.map((photo) => deleteObjects(photo)));
+        const deleted = await prisma.photo.deleteMany({ where: { ownerId: req.params.userId } });
+        res.json({ deleted: deleted.count });
+      }),
+    );
+
     // ---------------------------------------------------------------------
 
     async function deleteObjects(photo: Photo): Promise<void> {

@@ -1,4 +1,5 @@
 import type { Express, Request } from 'express';
+import { z } from 'zod';
 import { prisma } from '@gallery/db';
 import {
   asyncHandler,
@@ -9,6 +10,7 @@ import {
   optionalAuth,
   PORTS,
   requireAuth,
+  requireService,
   type ServiceDefinition,
 } from '@gallery/common';
 import type { GalleryReportDto, PhotoSummaryDto, ReportFilter } from '@gallery/contracts';
@@ -93,6 +95,20 @@ export const definition: ServiceDefinition = {
           data: { albumId: body.albumId, photoId: body.photoId ?? null, type: body.type },
         });
         res.status(202).json({ recorded: true });
+      }),
+    );
+
+    /** Account-deletion hook: drop activity rows for the deleted albums. */
+    app.delete(
+      '/internal/albums/events',
+      requireService(),
+      asyncHandler(async (req, res) => {
+        const body = z.object({ albumIds: z.array(z.string()).default([]) }).parse(req.body ?? {});
+        if (body.albumIds.length === 0) return res.json({ deleted: 0 });
+        const deleted = await prisma.galleryEvent.deleteMany({
+          where: { albumId: { in: body.albumIds } },
+        });
+        res.json({ deleted: deleted.count });
       }),
     );
 

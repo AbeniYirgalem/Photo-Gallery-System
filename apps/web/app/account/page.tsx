@@ -16,12 +16,19 @@ function usagesPercent(used: number, limit: number): number {
 
 export default function AccountPage() {
   const router = useRouter();
-  const { user, loading, refresh } = useAuth();
+  const { user, loading, refresh, logout } = useAuth();
   const [usage, setUsage] = useState<AlbumUsageDto | null>(null);
   const [plan, setPlan] = useState<PremiumPlanDto | null>(null);
   const [payments, setPayments] = useState<PaymentDto[] | null>(null);
+  const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [prefBusy, setPrefBusy] = useState(false);
+  const [prefError, setPrefError] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login?next=/account');
@@ -30,14 +37,16 @@ export default function AccountPage() {
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      const [usageData, planData, paymentData] = await Promise.all([
+      const [usageData, planData, paymentData, preferenceData] = await Promise.all([
         api<AlbumUsageDto>('album', '/albums/usage'),
         api<PremiumPlanDto>('payment', '/payments/plan', { auth: false }),
         api<PaymentDto[]>('payment', '/payments'),
+        api<{ emailEnabled: boolean }>('notification', '/notification-preferences'),
       ]);
       setUsage(usageData);
       setPlan(planData);
       setPayments(paymentData);
+      setEmailEnabled(preferenceData.emailEnabled);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load your account details');
@@ -123,6 +132,48 @@ export default function AccountPage() {
       }
       setError(err instanceof Error ? err.message : 'Could not start the Premium upgrade');
       setBusy(false);
+    }
+  }
+
+  async function setEmailNotifications(next: boolean) {
+    if (prefBusy) return;
+    setPrefBusy(true);
+    setPrefError(null);
+    try {
+      const result = await api<{ emailEnabled: boolean }>('notification', '/notification-preferences', {
+        method: 'PATCH',
+        body: { emailEnabled: next },
+      });
+      setEmailEnabled(result.emailEnabled);
+    } catch (err) {
+      setPrefError(err instanceof Error ? err.message : 'Could not update your e-mail preference');
+    } finally {
+      setPrefBusy(false);
+    }
+  }
+
+  async function deleteAccount() {
+    if (deleting) return;
+    if (deleteConfirm.trim() !== 'DELETE') {
+      setDeleteError('Type DELETE to confirm account deletion.');
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError('Enter your password to confirm account deletion.');
+      return;
+    }
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api('auth', '/auth/me', {
+        method: 'DELETE',
+        body: { password: deletePassword },
+      });
+      logout();
+      router.replace('/');
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Could not delete your account');
+      setDeleting(false);
     }
   }
 
@@ -336,6 +387,98 @@ export default function AccountPage() {
           </div>
         )}
       </section>
+
+      <div className="grid-2" style={{ marginTop: '1.5rem', alignItems: 'start' }}>
+        <section className="card stack-sm" id="notifications">
+          <div>
+            <div className="eyebrow">E-mail preferences</div>
+            <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Notifications</h2>
+            <p className="small muted" style={{ margin: '0.25rem 0 0' }}>
+              In-app notifications always stay available. Unsubscribing stops notification e-mails to {user.email}.
+            </p>
+          </div>
+          {emailEnabled === null ? (
+            <div className="skeleton" style={{ height: 42 }} />
+          ) : (
+            <div className="row-between" style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
+              <span className={emailEnabled ? 'badge badge-ok' : 'badge'}>
+                {emailEnabled ? 'E-mails subscribed' : 'Unsubscribed from e-mails'}
+              </span>
+              <button
+                type="button"
+                className={emailEnabled ? 'btn btn-ghost btn-sm' : 'btn btn-primary btn-sm'}
+                onClick={() => void setEmailNotifications(!emailEnabled)}
+                disabled={prefBusy}
+              >
+                {prefBusy
+                  ? 'Saving…'
+                  : emailEnabled
+                    ? 'Unsubscribe from e-mails'
+                    : 'Resubscribe to e-mails'}
+              </button>
+            </div>
+          )}
+          {prefError ? (
+            <div className="alert alert-error" style={{ margin: 0 }}>
+              {prefError}
+            </div>
+          ) : null}
+        </section>
+
+        <section className="card stack-sm danger-card" id="delete-account">
+          <div>
+            <div className="eyebrow">Danger zone</div>
+            <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Delete account</h2>
+            <p className="small muted" style={{ margin: '0.25rem 0 0' }}>
+              Permanently deletes your account, albums, photos, notifications, reports and payment history. This cannot
+              be undone.
+            </p>
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="delete-confirm">
+              Type DELETE to confirm
+            </label>
+            <input
+              id="delete-confirm"
+              className="input"
+              value={deleteConfirm}
+              onChange={(event) => setDeleteConfirm(event.target.value)}
+              autoComplete="off"
+              placeholder="DELETE"
+              disabled={deleting}
+            />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="delete-password">
+              Current password
+            </label>
+            <input
+              id="delete-password"
+              type="password"
+              className="input"
+              value={deletePassword}
+              onChange={(event) => setDeletePassword(event.target.value)}
+              autoComplete="current-password"
+              disabled={deleting}
+            />
+          </div>
+          {deleteError ? (
+            <div className="alert alert-error" style={{ margin: 0 }}>
+              {deleteError}
+            </div>
+          ) : null}
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => void deleteAccount()}
+              disabled={deleting || deleteConfirm.trim() !== 'DELETE' || !deletePassword}
+            >
+              {deleting ? 'Deleting account…' : 'Delete my account'}
+            </button>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

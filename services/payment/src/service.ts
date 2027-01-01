@@ -16,6 +16,7 @@ import {
   PORTS,
   publishEvent,
   requireAuth,
+  requireService,
   type CheckoutSession,
   type ServiceDefinition,
 } from '@gallery/common';
@@ -220,6 +221,16 @@ export const definition: ServiceDefinition = {
         }
         payment = await reconcilePendingChapaPayment(payment);
         res.json(toPaymentDto(payment));
+      }),
+    );
+
+    /** Account-deletion hook: remove the account's payment history. */
+    app.delete(
+      '/internal/users/:userId/payments',
+      requireService(),
+      asyncHandler(async (req, res) => {
+        const deleted = await prisma.payment.deleteMany({ where: { userId: req.params.userId } });
+        res.json({ deleted: deleted.count });
       }),
     );
   },

@@ -12,6 +12,7 @@
 //   Photo         -> upload component
 //   GalleryEvent  -> report component
 //   Notification  -> notification component
+//   NotificationPreference -> notification component
 //   Payment       -> payment component
 //   AlbumFollow   -> album component
 
@@ -206,6 +207,13 @@ model Notification {
 
   @@index([userId])
   @@index([createdAt])
+}
+
+model NotificationPreference {
+  userId       String   @id
+  email        String   @unique
+  emailEnabled Boolean  @default(true)
+  updatedAt    DateTime @updatedAt
 }
 
 // --- payment component ----------------------------------------------------
