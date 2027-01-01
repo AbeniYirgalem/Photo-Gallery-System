@@ -29,6 +29,7 @@ export default function AccountPage() {
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login?next=/account');
@@ -152,6 +153,30 @@ export default function AccountPage() {
     }
   }
 
+  useEffect(() => {
+    if (!deleteOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !deleting) closeDeleteDialog();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteOpen, deleting]);
+
+  function openDeleteDialog() {
+    setDeleteConfirm('');
+    setDeletePassword('');
+    setDeleteError(null);
+    setDeleteOpen(true);
+  }
+
+  function closeDeleteDialog() {
+    if (deleting) return;
+    setDeleteOpen(false);
+    setDeleteConfirm('');
+    setDeletePassword('');
+    setDeleteError(null);
+  }
+
   async function deleteAccount() {
     if (deleting) return;
     if (deleteConfirm.trim() !== 'DELETE') {
@@ -210,13 +235,16 @@ export default function AccountPage() {
               : `You are on the Free tier: up to ${albumsLimit} albums and up to ${photosLimit} photos per album.`}
           </p>
         </div>
-        <div className="row" style={{ gap: '0.5rem' }}>
+        <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
           <Link href="/following" className="btn btn-ghost btn-sm">
             Following
           </Link>
           <Link href="/dashboard" className="btn btn-ghost btn-sm">
             My albums
           </Link>
+          <button type="button" className="btn btn-danger btn-sm" onClick={openDeleteDialog}>
+            Delete account
+          </button>
         </div>
       </div>
 
@@ -388,97 +416,113 @@ export default function AccountPage() {
         )}
       </section>
 
-      <div className="grid-2" style={{ marginTop: '1.5rem', alignItems: 'start' }}>
-        <section className="card stack-sm" id="notifications">
-          <div>
-            <div className="eyebrow">E-mail preferences</div>
-            <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Notifications</h2>
-            <p className="small muted" style={{ margin: '0.25rem 0 0' }}>
-              In-app notifications always stay available. Unsubscribing stops notification e-mails to {user.email}.
-            </p>
-          </div>
-          {emailEnabled === null ? (
-            <div className="skeleton" style={{ height: 42 }} />
-          ) : (
-            <div className="row-between" style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
-              <span className={emailEnabled ? 'badge badge-ok' : 'badge'}>
-                {emailEnabled ? 'E-mails subscribed' : 'Unsubscribed from e-mails'}
-              </span>
-              <button
-                type="button"
-                className={emailEnabled ? 'btn btn-ghost btn-sm' : 'btn btn-primary btn-sm'}
-                onClick={() => void setEmailNotifications(!emailEnabled)}
-                disabled={prefBusy}
-              >
-                {prefBusy
-                  ? 'Saving…'
-                  : emailEnabled
-                    ? 'Unsubscribe from e-mails'
-                    : 'Resubscribe to e-mails'}
-              </button>
-            </div>
-          )}
-          {prefError ? (
-            <div className="alert alert-error" style={{ margin: 0 }}>
-              {prefError}
-            </div>
-          ) : null}
-        </section>
-
-        <section className="card stack-sm danger-card" id="delete-account">
-          <div>
-            <div className="eyebrow">Danger zone</div>
-            <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Delete account</h2>
-            <p className="small muted" style={{ margin: '0.25rem 0 0' }}>
-              Permanently deletes your account, albums, photos, notifications, reports and payment history. This cannot
-              be undone.
-            </p>
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="delete-confirm">
-              Type DELETE to confirm
-            </label>
-            <input
-              id="delete-confirm"
-              className="input"
-              value={deleteConfirm}
-              onChange={(event) => setDeleteConfirm(event.target.value)}
-              autoComplete="off"
-              placeholder="DELETE"
-              disabled={deleting}
-            />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="delete-password">
-              Current password
-            </label>
-            <input
-              id="delete-password"
-              type="password"
-              className="input"
-              value={deletePassword}
-              onChange={(event) => setDeletePassword(event.target.value)}
-              autoComplete="current-password"
-              disabled={deleting}
-            />
-          </div>
-          {deleteError ? (
-            <div className="alert alert-error" style={{ margin: 0 }}>
-              {deleteError}
-            </div>
-          ) : null}
-          <div className="row">
+      <section className="card stack-sm" style={{ marginTop: '1.5rem' }} id="notifications">
+        <div>
+          <div className="eyebrow">E-mail preferences</div>
+          <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Notifications</h2>
+          <p className="small muted" style={{ margin: '0.25rem 0 0' }}>
+            In-app notifications always stay available. Unsubscribing stops notification e-mails to {user.email}.
+          </p>
+        </div>
+        {emailEnabled === null ? (
+          <div className="skeleton" style={{ height: 42 }} />
+        ) : (
+          <div className="row-between" style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
+            <span className={emailEnabled ? 'badge badge-ok' : 'badge'}>
+              {emailEnabled ? 'E-mails subscribed' : 'Unsubscribed from e-mails'}
+            </span>
             <button
               type="button"
-              className="btn btn-danger"
-              onClick={() => void deleteAccount()}
-              disabled={deleting || deleteConfirm.trim() !== 'DELETE' || !deletePassword}
+              className={emailEnabled ? 'btn btn-ghost btn-sm' : 'btn btn-primary btn-sm'}
+              onClick={() => void setEmailNotifications(!emailEnabled)}
+              disabled={prefBusy}
             >
-              {deleting ? 'Deleting account…' : 'Delete my account'}
+              {prefBusy
+                ? 'Saving…'
+                : emailEnabled
+                  ? 'Unsubscribe from e-mails'
+                  : 'Resubscribe to e-mails'}
             </button>
           </div>
-        </section>
-      </div>
+        )}
+        {prefError ? (
+          <div className="alert alert-error" style={{ margin: 0 }}>
+            {prefError}
+          </div>
+        ) : null}
+      </section>
+
+      {deleteOpen ? (
+        <div className="modal-backdrop" onClick={closeDeleteDialog} role="presentation">
+          <div
+            className="modal stack"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+          >
+            <div>
+              <div className="eyebrow" style={{ color: 'var(--brand-error)' }}>
+                Danger zone
+              </div>
+              <h2 id="delete-account-title" style={{ margin: 0, fontSize: '1.2rem' }}>
+                Delete account
+              </h2>
+              <p className="small muted" style={{ margin: '0.35rem 0 0' }}>
+                Permanently deletes your account, albums, photos, notifications, reports and payment history. This
+                cannot be undone.
+              </p>
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="delete-confirm">
+                Type DELETE to confirm
+              </label>
+              <input
+                id="delete-confirm"
+                className="input"
+                value={deleteConfirm}
+                onChange={(event) => setDeleteConfirm(event.target.value)}
+                autoComplete="off"
+                placeholder="DELETE"
+                autoFocus
+                disabled={deleting}
+              />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="delete-password">
+                Current password
+              </label>
+              <input
+                id="delete-password"
+                type="password"
+                className="input"
+                value={deletePassword}
+                onChange={(event) => setDeletePassword(event.target.value)}
+                autoComplete="current-password"
+                disabled={deleting}
+              />
+            </div>
+            {deleteError ? (
+              <div className="alert alert-error" style={{ margin: 0 }}>
+                {deleteError}
+              </div>
+            ) : null}
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-ghost" onClick={closeDeleteDialog} disabled={deleting}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => void deleteAccount()}
+                disabled={deleting || deleteConfirm.trim() !== 'DELETE' || !deletePassword}
+              >
+                {deleting ? 'Deleting account…' : 'Delete my account'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

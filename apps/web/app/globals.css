@@ -426,8 +426,6 @@ code {
 }
 
 .card-flush { padding: 0; overflow: hidden; }
-.danger-card { border-color: #f0c2c4; }
-.danger-card .eyebrow { color: var(--brand-error); }
 
 .panel {
   background: var(--canvas);
@@ -1096,33 +1094,33 @@ code {
 /* Left page: wedding & celebrations */
 .shot-a {
   background-color: #f3e5d7;
-  background-image: url('/hero/wedding-couple.jpg');
+  background-image: url('/hero/wedding-couple.webp');
   background-position: center 18%;
 }
 .shot-b {
   background-color: #6b1f2d;
-  background-image: url('/hero/wedding-cake.jpg');
+  background-image: url('/hero/wedding-cake.webp');
   background-position: center 48%;
 }
 .shot-c {
   background-color: #e7b77a;
-  background-image: url('/hero/birthday-cake.jpg');
+  background-image: url('/hero/birthday-cake.webp');
   background-position: center 55%;
 }
 /* Right page: summer memories & new life */
 .shot-d {
   background-color: #96a98f;
-  background-image: url('/hero/summer-vibes.jpg');
+  background-image: url('/hero/summer-vibes.webp');
   background-position: center 50%;
 }
 .shot-e {
   background-color: #c9c9c9;
-  background-image: url('/hero/maternity.jpg');
+  background-image: url('/hero/maternity.webp');
   background-position: center 35%;
 }
 .shot-f {
   background-color: #d8d8d8;
-  background-image: url('/hero/newborn.jpg');
+  background-image: url('/hero/newborn.webp');
   background-position: center 35%;
 }
 .hero-album-shadow {
